@@ -84,6 +84,8 @@ export default function PlacementDashboard() {
   const [inviteBusy, setInviteBusy] = useState(false);
   const [lastInviteLink, setLastInviteLink] = useState("");
   const [showInviteMore, setShowInviteMore] = useState(false);
+  const [showInvitePanel, setShowInvitePanel] = useState(false);
+  const [showInviteRecords, setShowInviteRecords] = useState(false);
 
   const load = async () => {
     const [p, approved, d, a, r, st, b, inv] = await Promise.all([
@@ -1117,123 +1119,156 @@ export default function PlacementDashboard() {
             </div>
 
             <div className="companies-block">
-              <h4 className="section-label section-label-tight">Invite company</h4>
-              <p className="muted invite-help">
-                Invite link &rarr; company sets password &rarr; you approve.
-              </p>
-              <form className="login-form invite-compact-form" onSubmit={sendCompanyInvite}>
-                <div className="invite-compact-row">
-                  <input
-                    value={inviteForm.company_name}
-                    onChange={(e) =>
-                      setInviteForm({ ...inviteForm, company_name: e.target.value })
-                    }
-                    required
-                    placeholder="Company name"
-                  />
-                  <input
-                    type="email"
-                    value={inviteForm.email}
-                    onChange={(e) =>
-                      setInviteForm({ ...inviteForm, email: e.target.value })
-                    }
-                    required
-                    placeholder="Company email"
-                  />
-                  <button className="btn primary btn-xs" type="submit" disabled={inviteBusy}>
-                    {inviteBusy ? "Creating…" : "Create"}
-                  </button>
-                </div>
-                <div className="invite-extra-toggle">
-                  <button
-                    className="text-link"
-                    type="button"
-                    onClick={() => setShowInviteMore((v) => !v)}
-                  >
-                    {showInviteMore ? "Hide extra fields" : "Add optional details"}
-                  </button>
-                </div>
-                {showInviteMore && (
-                  <div className="form-grid-2 invite-extra-grid">
-                    <label>
-                      Website
+              <div className="invite-top-row">
+                <h4 className="section-label section-label-tight">Invite company</h4>
+                <button
+                  className="btn ghost btn-xs"
+                  type="button"
+                  onClick={() => setShowInvitePanel((v) => !v)}
+                >
+                  {showInvitePanel ? "Hide" : "New invite"}
+                </button>
+              </div>
+              {showInvitePanel && (
+                <>
+                  <p className="muted invite-help">
+                    Invite link &rarr; company sets password &rarr; you approve.
+                  </p>
+                  <form className="login-form invite-compact-form" onSubmit={sendCompanyInvite}>
+                    <div className="invite-compact-row">
                       <input
-                        value={inviteForm.website}
+                        value={inviteForm.company_name}
                         onChange={(e) =>
-                          setInviteForm({ ...inviteForm, website: e.target.value })
+                          setInviteForm({ ...inviteForm, company_name: e.target.value })
                         }
+                        required
+                        placeholder="Company name"
                       />
-                    </label>
-                    <label>
-                      HR name
                       <input
-                        value={inviteForm.hr_name}
+                        type="email"
+                        value={inviteForm.email}
                         onChange={(e) =>
-                          setInviteForm({ ...inviteForm, hr_name: e.target.value })
+                          setInviteForm({ ...inviteForm, email: e.target.value })
                         }
+                        required
+                        placeholder="Company email"
                       />
-                    </label>
-                    <label>
-                      HR mobile
-                      <input
-                        value={inviteForm.hr_contact}
-                        onChange={(e) =>
-                          setInviteForm({
-                            ...inviteForm,
-                            hr_contact: sanitizePhoneInput(e.target.value),
-                          })
-                        }
-                        onKeyDown={phoneKeyDown}
-                        inputMode="numeric"
-                        maxLength={10}
-                        placeholder="10-digit mobile"
-                      />
-                    </label>
-                  </div>
-                )}
-              </form>
-              {lastInviteLink && (
-                <div className="invite-link-row">
-                  <span className="muted">Latest link</span>
-                  <a href={lastInviteLink} target="_blank" rel="noreferrer" title={lastInviteLink}>
-                    Open
-                  </a>
-                  <button className="btn ghost btn-xs" type="button" onClick={copyInviteLink}>
-                    Copy
-                  </button>
-                </div>
+                      <button className="btn primary btn-xs" type="submit" disabled={inviteBusy}>
+                        {inviteBusy ? "Creating…" : "Create"}
+                      </button>
+                    </div>
+                    <div className="invite-extra-toggle">
+                      <button
+                        className="text-link"
+                        type="button"
+                        onClick={() => setShowInviteMore((v) => !v)}
+                      >
+                        {showInviteMore ? "Hide extra fields" : "Add optional details"}
+                      </button>
+                    </div>
+                    {showInviteMore && (
+                      <div className="form-grid-2 invite-extra-grid">
+                        <label>
+                          Website
+                          <input
+                            value={inviteForm.website}
+                            onChange={(e) =>
+                              setInviteForm({ ...inviteForm, website: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          HR name
+                          <input
+                            value={inviteForm.hr_name}
+                            onChange={(e) =>
+                              setInviteForm({ ...inviteForm, hr_name: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          HR mobile
+                          <input
+                            value={inviteForm.hr_contact}
+                            onChange={(e) =>
+                              setInviteForm({
+                                ...inviteForm,
+                                hr_contact: sanitizePhoneInput(e.target.value),
+                              })
+                            }
+                            onKeyDown={phoneKeyDown}
+                            inputMode="numeric"
+                            maxLength={10}
+                            placeholder="10-digit mobile"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </form>
+                  {lastInviteLink && (
+                    <div className="invite-link-row">
+                      <span className="muted">Latest link</span>
+                      <a
+                        href={lastInviteLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={lastInviteLink}
+                      >
+                        Open
+                      </a>
+                      <button className="btn ghost btn-xs" type="button" onClick={copyInviteLink}>
+                        Copy
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
               {!!companyInvites.filter((i) => i.is_open).length && (
-                <div className="invite-open-list-wrap">
-                  <ul className="invite-open-list">
-                    {companyInvites
-                      .filter((i) => i.is_open)
-                      .slice(0, 5)
-                      .map((i) => (
-                        <li key={i.id}>
-                          <strong>{i.company_name}</strong>
-                          <span className="muted">{i.email}</span>
-                          <span className="muted">
-                            {i.expires_at ? new Date(i.expires_at).toLocaleString() : "—"}
-                          </span>
-                          {i.invite_path && (
-                            <button
-                              className="btn ghost btn-xs"
-                              type="button"
-                              onClick={() => {
-                                const full = `${window.location.origin}${i.invite_path}`;
-                                setLastInviteLink(full);
-                                navigator.clipboard?.writeText(full);
-                                setMessage("Invite link copied");
-                              }}
-                            >
-                              Copy
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                  </ul>
-                </div>
+                <>
+                  <div className="invite-records-toggle">
+                    <button
+                      className="text-link"
+                      type="button"
+                      onClick={() => setShowInviteRecords((v) => !v)}
+                    >
+                      {showInviteRecords
+                        ? "Hide invite records"
+                        : `Show invite records (${companyInvites.filter((i) => i.is_open).length})`}
+                    </button>
+                  </div>
+                  {showInviteRecords && (
+                    <div className="invite-open-list-wrap">
+                      <ul className="invite-open-list">
+                        {companyInvites
+                          .filter((i) => i.is_open)
+                          .slice(0, 5)
+                          .map((i) => (
+                            <li key={i.id}>
+                              <strong>{i.company_name}</strong>
+                              <span className="muted">{i.email}</span>
+                              <span className="muted">
+                                {i.expires_at ? new Date(i.expires_at).toLocaleString() : "—"}
+                              </span>
+                              {i.invite_path && (
+                                <button
+                                  className="btn ghost btn-xs"
+                                  type="button"
+                                  onClick={() => {
+                                    const full = `${window.location.origin}${i.invite_path}`;
+                                    setLastInviteLink(full);
+                                    navigator.clipboard?.writeText(full);
+                                    setMessage("Invite link copied");
+                                  }}
+                                >
+                                  Copy
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

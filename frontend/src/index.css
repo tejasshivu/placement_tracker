@@ -445,6 +445,13 @@ a {
   margin-bottom: 0.85rem;
 }
 
+.invite-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .invite-help {
   margin: 0.05rem 0 0.5rem;
   font-size: 0.82rem;
@@ -509,6 +516,10 @@ a {
 
 .invite-open-list li:last-child {
   border-bottom: none;
+}
+
+.invite-records-toggle {
+  margin-top: 0.45rem;
 }
 
 .companies-compact .sheet-compact th,
