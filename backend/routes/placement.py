@@ -7,8 +7,19 @@ from sqlalchemy import case, func
 from extensions import db
 from datetime import date
 
-from models import Announcement, Application, BlockedDate, CompanyProfile, Drive, StudentProfile, User
-from utils import role_required
+from datetime import datetime, timedelta, timezone
+
+from models import (
+    Announcement,
+    Application,
+    BlockedDate,
+    CompanyProfile,
+    CompanyRegistrationBlock,
+    Drive,
+    StudentProfile,
+    User,
+)
+from utils import is_public_email_domain, normalize_company_name, role_required
 
 placement_bp = Blueprint("placement", __name__, url_prefix="/api/placement")
 
@@ -81,6 +92,91 @@ def approve_company(company_id):
     company.user.is_approved = True
     db.session.commit()
     return jsonify({"message": "Company approved", "company": _company_row(company)})
+
+
+@placement_bp.post("/companies/<int:company_id>/reject")
+@jwt_required()
+@role_required("placement")
+def reject_company(company_id):
+    """
+    Reject a pending company: block re-registration for a while, then remove the account.
+    Body: { "reason": "...", "block_days": 30 }
+    """
+    from flask_jwt_extended import get_jwt_identity
+
+    company = CompanyProfile.query.get_or_404(company_id)
+    user = company.user
+    if not user or user.role != "company":
+        return jsonify({"error": "Not a company account"}), 400
+    if user.is_approved:
+        return jsonify({"error": "Approved companies cannot be rejected this way"}), 400
+    if Drive.query.filter_by(company_id=company.id).count():
+        return jsonify({"error": "Company already has drives; cannot reject-delete"}), 400
+
+    data = request.get_json() or {}
+    reason = (data.get("reason") or "Rejected by placement").strip()[:255]
+    try:
+        block_days = int(data.get("block_days", 30))
+    except (TypeError, ValueError):
+        return jsonify({"error": "block_days must be an integer"}), 400
+    if block_days < 0 or block_days > 3650:
+        return jsonify({"error": "block_days must be between 0 and 3650"}), 400
+
+    email = (user.email or "").lower().strip()
+    domain = (company.email_domain or "").lower().strip()
+    name_key = company.name_normalized or normalize_company_name(company.company_name)
+    until = (
+        datetime.now(timezone.utc) + timedelta(days=block_days)
+        if block_days > 0
+        else None
+    )
+    actor_id = int(get_jwt_identity())
+
+    blocks = [
+        CompanyRegistrationBlock(
+            block_type="email",
+            value=email,
+            reason=reason,
+            blocked_until=until,
+            created_by=actor_id,
+        )
+    ]
+    if name_key:
+        blocks.append(
+            CompanyRegistrationBlock(
+                block_type="name",
+                value=name_key,
+                reason=reason,
+                blocked_until=until,
+                created_by=actor_id,
+            )
+        )
+    # Corporate domains: block the whole domain. Public mail: email-only (above).
+    if domain and not is_public_email_domain(domain):
+        blocks.append(
+            CompanyRegistrationBlock(
+                block_type="domain",
+                value=domain,
+                reason=reason,
+                blocked_until=until,
+                created_by=actor_id,
+            )
+        )
+
+    for block in blocks:
+        db.session.add(block)
+
+    company_name = company.company_name
+    db.session.delete(user)
+    db.session.commit()
+
+    return jsonify(
+        {
+            "message": f"Rejected {company_name}; re-registration blocked"
+            + (f" for {block_days} days" if block_days else ""),
+            "blocked_until": until.isoformat() if until else None,
+        }
+    )
 
 
 def _student_payload(student: StudentProfile):

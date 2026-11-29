@@ -61,6 +61,28 @@ def register_student():
     return jsonify({"message": "Student registered", "user": user.to_dict()}), 201
 
 
+def _active_registration_block(block_type: str, value: str):
+    from models import CompanyRegistrationBlock
+
+    if not value:
+        return None
+    now = datetime.now(timezone.utc)
+    blocks = (
+        CompanyRegistrationBlock.query.filter_by(block_type=block_type, value=value)
+        .order_by(CompanyRegistrationBlock.id.desc())
+        .all()
+    )
+    for block in blocks:
+        if block.blocked_until is None:
+            return block
+        end = block.blocked_until
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        if end > now:
+            return block
+    return None
+
+
 @auth_bp.post("/register/company")
 def register_company():
     data = request.get_json() or {}
@@ -68,16 +90,76 @@ def register_company():
     if not all(data.get(k) for k in required):
         return jsonify({"error": "email, password, and company_name are required"}), 400
 
-    if User.query.filter_by(email=data["email"].lower().strip()).first():
+    from utils import (
+        extract_email_domain,
+        is_public_email_domain,
+        normalize_company_name,
+        parse_phone,
+    )
+
+    email = data["email"].lower().strip()
+    company_name = (data.get("company_name") or "").strip()
+    if not company_name:
+        return jsonify({"error": "company_name is required"}), 400
+
+    try:
+        email_domain = extract_email_domain(email)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    name_key = normalize_company_name(company_name)
+    if not name_key:
+        return jsonify({"error": "Enter a valid company name"}), 400
+
+    if User.query.filter_by(email=email).first():
         return jsonify({"error": "Email already registered"}), 409
 
+    # Rejected companies cannot re-register during the block window
+    blocked = (
+        _active_registration_block("email", email)
+        or _active_registration_block("name", name_key)
+        or (
+            None
+            if is_public_email_domain(email_domain)
+            else _active_registration_block("domain", email_domain)
+        )
+    )
+    if blocked:
+        until = blocked.blocked_until
+        if until:
+            return jsonify(
+                {
+                    "error": (
+                        "This company cannot register again until "
+                        f"{until.date().isoformat()}."
+                    )
+                }
+            ), 403
+        return jsonify({"error": "This company is blocked from registering"}), 403
+
+    # Same display-name variants count as one company
+    if CompanyProfile.query.filter_by(name_normalized=name_key).first():
+        return jsonify(
+            {"error": "A company with this name is already registered"}
+        ), 409
+
+    # Corporate domains: one company account per domain
+    if not is_public_email_domain(email_domain):
+        if CompanyProfile.query.filter_by(email_domain=email_domain).first():
+            return jsonify(
+                {
+                    "error": (
+                        f"A company using @{email_domain} is already registered. "
+                        "Ask placement to approve or recover that account."
+                    )
+                }
+            ), 409
+
     # Companies need placement approval before full access
-    user = User(email=data["email"].lower().strip(), role="company", is_approved=False)
+    user = User(email=email, role="company", is_approved=False)
     user.set_password(data["password"])
     db.session.add(user)
     db.session.flush()
-
-    from utils import parse_phone
 
     hr_name = (data.get("hr_name") or "").strip() or None
     try:
@@ -90,7 +172,9 @@ def register_company():
 
     profile = CompanyProfile(
         user_id=user.id,
-        company_name=data["company_name"],
+        company_name=company_name,
+        name_normalized=name_key,
+        email_domain=email_domain,
         website=data.get("website"),
         hr_name=hr_name,
         hr_contact=hr_phone,

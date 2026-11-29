@@ -1,8 +1,75 @@
+import re
 from datetime import date
 from functools import wraps
 
 from flask import jsonify
 from flask_jwt_extended import get_jwt, verify_jwt_in_request
+
+# Free / consumer mail hosts — domain-level uniqueness does not apply to these.
+PUBLIC_EMAIL_DOMAINS = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "yahoo.com",
+        "yahoo.co.in",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "msn.com",
+        "icloud.com",
+        "me.com",
+        "aol.com",
+        "proton.me",
+        "protonmail.com",
+        "zoho.com",
+        "yandex.com",
+        "mail.com",
+        "gmx.com",
+        "rediffmail.com",
+    }
+)
+
+_COMPANY_NAME_SUFFIXES = frozenset(
+    {
+        "pvt",
+        "ltd",
+        "limited",
+        "private",
+        "inc",
+        "llc",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "india",
+    }
+)
+
+
+def normalize_company_name(name: str) -> str:
+    """
+    Collapse display variants to one comparison key.
+    e.g. "Acme Pvt. Ltd." / "acme pvt ltd" / " ACME Private Limited " -> "acme"
+    """
+    text = (name or "").lower()
+    text = re.sub(r"[^a-z0-9\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    parts = [p for p in text.split() if p not in _COMPANY_NAME_SUFFIXES]
+    return " ".join(parts)
+
+
+def extract_email_domain(email: str) -> str:
+    text = (email or "").strip().lower()
+    if "@" not in text:
+        raise ValueError("Invalid email")
+    domain = text.rsplit("@", 1)[-1].strip()
+    if not domain or "." not in domain:
+        raise ValueError("Invalid email domain")
+    return domain
+
+
+def is_public_email_domain(domain: str) -> bool:
+    return (domain or "").strip().lower() in PUBLIC_EMAIL_DOMAINS
 
 
 def ensure_not_past_date(value, *, field_name="Date"):

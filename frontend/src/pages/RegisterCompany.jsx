@@ -60,7 +60,10 @@ export default function RegisterCompany() {
 
       <section className="login-panel form-panel">
         <h2>Company registration</h2>
-        <p className="muted">Placement approval is required before posting drives.</p>
+        <p className="muted">
+          Use your company email when possible. Duplicate company names and corporate email
+          domains are blocked. Placement approval is required before posting drives.
+        </p>
         <form onSubmit={onSubmit} className="login-form">
           <label>
             Company name

@@ -84,6 +84,8 @@ class CompanyProfile(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), unique=True, nullable=False)
     company_name = db.Column(db.String(150), nullable=False)
+    name_normalized = db.Column(db.String(150), index=True)
+    email_domain = db.Column(db.String(120), index=True)
     website = db.Column(db.String(200))
     hr_name = db.Column(db.String(120))
     hr_contact = db.Column(db.String(20))  # HR mobile (10 digits)
@@ -97,11 +99,46 @@ class CompanyProfile(db.Model):
             "id": self.id,
             "user_id": self.user_id,
             "company_name": self.company_name,
+            "name_normalized": self.name_normalized,
+            "email_domain": self.email_domain,
             "website": self.website,
             "hr_name": self.hr_name,
             "hr_contact": self.hr_contact,
             "description": self.description,
         }
+
+
+class CompanyRegistrationBlock(db.Model):
+    """Temporary/permanent blocks after reject — by domain, email, or normalized name."""
+
+    __tablename__ = "company_registration_blocks"
+
+    id = db.Column(db.Integer, primary_key=True)
+    block_type = db.Column(db.String(20), nullable=False)  # domain | email | name
+    value = db.Column(db.String(150), nullable=False, index=True)
+    reason = db.Column(db.String(255))
+    blocked_until = db.Column(db.DateTime, nullable=True)  # null = permanent
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "block_type": self.block_type,
+            "value": self.value,
+            "reason": self.reason,
+            "blocked_until": self.blocked_until.isoformat() if self.blocked_until else None,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+    def is_active(self) -> bool:
+        if self.blocked_until is None:
+            return True
+        end = self.blocked_until
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        return end > datetime.now(timezone.utc)
 
 
 class Drive(db.Model):

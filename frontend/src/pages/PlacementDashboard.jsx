@@ -109,6 +109,26 @@ export default function PlacementDashboard() {
     await load();
   };
 
+  const reject = async (companyId, companyName) => {
+    const ok = window.confirm(
+      `Reject ${companyName || "this company"}?\n\nTheir account will be removed and they cannot register again with the same company name/email domain for 30 days.`
+    );
+    if (!ok) return;
+    try {
+      const { data } = await api.post(`/placement/companies/${companyId}/reject`, {
+        block_days: 30,
+        reason: "Rejected by placement",
+      });
+      setMessage(data.message || "Company rejected");
+      if (selectedCompany?.id === companyId) {
+        closeCompany();
+      }
+      await load();
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Could not reject company");
+    }
+  };
+
   const setDriveRound = async (driveId, current_round) => {
     try {
       await api.patch(`/drives/${driveId}`, { current_round });
@@ -1072,6 +1092,13 @@ export default function PlacementDashboard() {
                           >
                             Approve
                           </button>
+                          <button
+                            className="btn ghost btn-xs"
+                            type="button"
+                            onClick={() => reject(c.id, c.company_name)}
+                          >
+                            Reject
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1383,6 +1410,15 @@ export default function PlacementDashboard() {
                       onClick={() => approve(selectedCompany.id)}
                     >
                       Approve
+                    </button>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={() =>
+                        reject(selectedCompany.id, selectedCompany.company_name)
+                      }
+                    >
+                      Reject
                     </button>
                   </div>
                 )}
