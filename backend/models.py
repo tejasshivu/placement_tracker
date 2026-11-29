@@ -77,6 +77,20 @@ class StudentProfile(db.Model):
             "resume_original_name": self.resume_original_name,
         }
 
+    def to_company_dict(self):
+        """Student fields visible to companies (data minimization)."""
+        from utils import normalize_branch
+
+        return {
+            "id": self.id,
+            "full_name": self.full_name,
+            "branch": normalize_branch(self.branch),
+            "semester": self.semester,
+            "cgpa": self.cgpa,
+            "has_resume": bool(self.resume_path),
+            "resume_original_name": self.resume_original_name,
+        }
+
 
 class CompanyProfile(db.Model):
     __tablename__ = "company_profiles"
@@ -285,7 +299,7 @@ class Application(db.Model):
         db.UniqueConstraint("student_id", "drive_id", name="uq_student_drive"),
     )
 
-    def to_dict(self):
+    def to_dict(self, viewer_role=None):
         from rounds import (
             APP_STATUS_LABELS,
             parse_attendance,
@@ -295,6 +309,13 @@ class Application(db.Model):
 
         attendance = parse_attendance(self.round_attendance)
         current_round = self.drive.current_round if self.drive else None
+        student_payload = None
+        if self.student:
+            if viewer_role == "company":
+                student_payload = self.student.to_company_dict()
+            else:
+                student_payload = self.student.to_dict()
+
         return {
             "id": self.id,
             "student_id": self.student_id,
@@ -313,7 +334,7 @@ class Application(db.Model):
             "applied_at": self.applied_at.isoformat() if self.applied_at else None,
             "has_offer_letter": bool(self.offer_letter_path),
             "offer_original_name": self.offer_original_name,
-            "student": self.student.to_dict() if self.student else None,
+            "student": student_payload,
             "drive": self.drive.to_dict() if self.drive else None,
         }
 

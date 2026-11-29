@@ -83,7 +83,8 @@ def drive_applications(drive_id):
         return jsonify({"error": "Not your drive"}), 403
 
     rows = Application.query.filter_by(drive_id=drive_id).all()
-    return jsonify([r.to_dict() for r in rows])
+    viewer_role = claims.get("role")
+    return jsonify([r.to_dict(viewer_role=viewer_role) for r in rows])
 
 
 @applications_bp.patch("/<int:application_id>/status")
@@ -124,7 +125,7 @@ def update_status(application_id):
         app_row.round_attendance = dump_attendance(attendance)
 
     db.session.commit()
-    return jsonify(app_row.to_dict())
+    return jsonify(app_row.to_dict(viewer_role=claims.get("role")))
 
 
 @applications_bp.post("/<int:application_id>/offer")
@@ -167,7 +168,12 @@ def upload_offer(application_id):
     app_row.offer_letter_path = stored
     app_row.offer_original_name = original
     db.session.commit()
-    return jsonify({"message": "Offer letter uploaded", "application": app_row.to_dict()})
+    return jsonify(
+        {
+            "message": "Offer letter uploaded",
+            "application": app_row.to_dict(viewer_role=claims.get("role")),
+        }
+    )
 
 
 @applications_bp.get("/<int:application_id>/offer")
