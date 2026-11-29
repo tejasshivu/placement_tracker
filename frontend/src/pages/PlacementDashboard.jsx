@@ -73,9 +73,20 @@ export default function PlacementDashboard() {
   const [loading, setLoading] = useState(true);
   const [driveQuery, setDriveQuery] = useState("");
   const [companyQuery, setCompanyQuery] = useState("");
+  const [companyInvites, setCompanyInvites] = useState([]);
+  const [inviteForm, setInviteForm] = useState({
+    company_name: "",
+    email: "",
+    website: "",
+    hr_name: "",
+    hr_contact: "",
+  });
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [lastInviteLink, setLastInviteLink] = useState("");
+  const [showInviteMore, setShowInviteMore] = useState(false);
 
   const load = async () => {
-    const [p, approved, d, a, r, st, b] = await Promise.all([
+    const [p, approved, d, a, r, st, b, inv] = await Promise.all([
       api.get("/placement/companies/pending"),
       api.get("/placement/companies/approved"),
       api.get("/drives"),
@@ -83,6 +94,7 @@ export default function PlacementDashboard() {
       api.get("/placement/reports"),
       api.get("/placement/students"),
       api.get("/placement/blocked-dates"),
+      api.get("/placement/companies/invites"),
     ]);
     setPending(p.data);
     setApprovedCompanies(approved.data);
@@ -91,6 +103,7 @@ export default function PlacementDashboard() {
     setReport(r.data);
     setStudents(st.data);
     setBlockedDates(b.data);
+    setCompanyInvites(inv.data || []);
   };
 
   useEffect(() => {
@@ -126,6 +139,58 @@ export default function PlacementDashboard() {
       await load();
     } catch (err) {
       setMessage(err.response?.data?.error || "Could not reject company");
+    }
+  };
+
+  const sendCompanyInvite = async (e) => {
+    e.preventDefault();
+    setInviteBusy(true);
+    setLastInviteLink("");
+    try {
+      const phone = parsePhone(inviteForm.hr_contact);
+      if (!phone.ok) {
+        setMessage(phone.error);
+        return;
+      }
+      const { data } = await api.post("/placement/companies/invite", {
+        ...inviteForm,
+        hr_name: inviteForm.hr_name.trim() || null,
+        hr_contact: phone.value,
+        website: inviteForm.website.trim() || null,
+      });
+      const path = data.invite?.invite_path || "";
+      const full =
+        path && typeof window !== "undefined"
+          ? `${window.location.origin}${path}`
+          : path;
+      setLastInviteLink(full);
+      setMessage(data.message || "Invite created");
+      setInviteForm({
+        company_name: "",
+        email: "",
+        website: "",
+        hr_name: "",
+        hr_contact: "",
+      });
+      await load();
+    } catch (err) {
+      const existing = err.response?.data?.invite?.invite_path;
+      if (existing && typeof window !== "undefined") {
+        setLastInviteLink(`${window.location.origin}${existing}`);
+      }
+      setMessage(err.response?.data?.error || "Could not create invite");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const copyInviteLink = async () => {
+    if (!lastInviteLink) return;
+    try {
+      await navigator.clipboard.writeText(lastInviteLink);
+      setMessage("Invite link copied");
+    } catch {
+      setMessage("Copy failed — select the link manually");
     }
   };
 
@@ -1049,6 +1114,127 @@ export default function PlacementDashboard() {
                   placeholder="Search…"
                 />
               </label>
+            </div>
+
+            <div className="companies-block">
+              <h4 className="section-label section-label-tight">Invite company</h4>
+              <p className="muted invite-help">
+                Invite link &rarr; company sets password &rarr; you approve.
+              </p>
+              <form className="login-form invite-compact-form" onSubmit={sendCompanyInvite}>
+                <div className="invite-compact-row">
+                  <input
+                    value={inviteForm.company_name}
+                    onChange={(e) =>
+                      setInviteForm({ ...inviteForm, company_name: e.target.value })
+                    }
+                    required
+                    placeholder="Company name"
+                  />
+                  <input
+                    type="email"
+                    value={inviteForm.email}
+                    onChange={(e) =>
+                      setInviteForm({ ...inviteForm, email: e.target.value })
+                    }
+                    required
+                    placeholder="Company email"
+                  />
+                  <button className="btn primary btn-xs" type="submit" disabled={inviteBusy}>
+                    {inviteBusy ? "Creating…" : "Create"}
+                  </button>
+                </div>
+                <div className="invite-extra-toggle">
+                  <button
+                    className="text-link"
+                    type="button"
+                    onClick={() => setShowInviteMore((v) => !v)}
+                  >
+                    {showInviteMore ? "Hide extra fields" : "Add optional details"}
+                  </button>
+                </div>
+                {showInviteMore && (
+                  <div className="form-grid-2 invite-extra-grid">
+                    <label>
+                      Website
+                      <input
+                        value={inviteForm.website}
+                        onChange={(e) =>
+                          setInviteForm({ ...inviteForm, website: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      HR name
+                      <input
+                        value={inviteForm.hr_name}
+                        onChange={(e) =>
+                          setInviteForm({ ...inviteForm, hr_name: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      HR mobile
+                      <input
+                        value={inviteForm.hr_contact}
+                        onChange={(e) =>
+                          setInviteForm({
+                            ...inviteForm,
+                            hr_contact: sanitizePhoneInput(e.target.value),
+                          })
+                        }
+                        onKeyDown={phoneKeyDown}
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="10-digit mobile"
+                      />
+                    </label>
+                  </div>
+                )}
+              </form>
+              {lastInviteLink && (
+                <div className="invite-link-row">
+                  <span className="muted">Latest link</span>
+                  <a href={lastInviteLink} target="_blank" rel="noreferrer" title={lastInviteLink}>
+                    Open
+                  </a>
+                  <button className="btn ghost btn-xs" type="button" onClick={copyInviteLink}>
+                    Copy
+                  </button>
+                </div>
+              )}
+              {!!companyInvites.filter((i) => i.is_open).length && (
+                <div className="invite-open-list-wrap">
+                  <ul className="invite-open-list">
+                    {companyInvites
+                      .filter((i) => i.is_open)
+                      .slice(0, 5)
+                      .map((i) => (
+                        <li key={i.id}>
+                          <strong>{i.company_name}</strong>
+                          <span className="muted">{i.email}</span>
+                          <span className="muted">
+                            {i.expires_at ? new Date(i.expires_at).toLocaleString() : "—"}
+                          </span>
+                          {i.invite_path && (
+                            <button
+                              className="btn ghost btn-xs"
+                              type="button"
+                              onClick={() => {
+                                const full = `${window.location.origin}${i.invite_path}`;
+                                setLastInviteLink(full);
+                                navigator.clipboard?.writeText(full);
+                                setMessage("Invite link copied");
+                              }}
+                            >
+                              Copy
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="companies-block">

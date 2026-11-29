@@ -25,5 +25,9 @@ services:
         value: college.edu
       - key: ALLOW_DIRECT_PASSWORD_RESET
         value: "1"
+      - key: ALLOW_OPEN_COMPANY_REGISTER
+        value: "0"
+      - key: COMPANY_INVITE_HOURS
+        value: "48"
       - key: PYTHON_VERSION
         value: "3.12.8"

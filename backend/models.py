@@ -108,6 +108,57 @@ class CompanyProfile(db.Model):
         }
 
 
+class CompanyInvite(db.Model):
+    """Placement-issued invite so a company can set a password and join (still pending approval)."""
+
+    __tablename__ = "company_invites"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), nullable=False, index=True)
+    company_name = db.Column(db.String(150), nullable=False)
+    name_normalized = db.Column(db.String(150), index=True)
+    email_domain = db.Column(db.String(120), index=True)
+    website = db.Column(db.String(200))
+    hr_name = db.Column(db.String(120))
+    hr_contact = db.Column(db.String(20))
+    description = db.Column(db.Text)
+    token = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    def is_open(self) -> bool:
+        if self.used_at is not None:
+            return False
+        end = self.expires_at
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        return end > datetime.now(timezone.utc)
+
+    def to_dict(self, *, include_token=False):
+        payload = {
+            "id": self.id,
+            "email": self.email,
+            "company_name": self.company_name,
+            "name_normalized": self.name_normalized,
+            "email_domain": self.email_domain,
+            "website": self.website,
+            "hr_name": self.hr_name,
+            "hr_contact": self.hr_contact,
+            "description": self.description,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "used_at": self.used_at.isoformat() if self.used_at else None,
+            "is_open": self.is_open(),
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+        if include_token:
+            payload["token"] = self.token
+            payload["invite_path"] = f"/invite/company?token={self.token}"
+        return payload
+
+
 class CompanyRegistrationBlock(db.Model):
     """Temporary/permanent blocks after reject — by domain, email, or normalized name."""
 

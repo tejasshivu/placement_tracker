@@ -8,6 +8,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import RegisterStudent from "./pages/RegisterStudent";
 import RegisterCompany from "./pages/RegisterCompany";
+import AcceptCompanyInvite from "./pages/AcceptCompanyInvite";
 import StudentDashboard from "./pages/StudentDashboard";
 import CompanyDashboard from "./pages/CompanyDashboard";
 import PlacementDashboard from "./pages/PlacementDashboard";
@@ -69,6 +70,7 @@ function Shell() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/register/student" element={<RegisterStudent />} />
           <Route path="/register/company" element={<RegisterCompany />} />
+          <Route path="/invite/company" element={<AcceptCompanyInvite />} />
           <Route
             path="/student"
             element={

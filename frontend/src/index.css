@@ -445,6 +445,72 @@ a {
   margin-bottom: 0.85rem;
 }
 
+.invite-help {
+  margin: 0.05rem 0 0.5rem;
+  font-size: 0.82rem;
+}
+
+.invite-compact-form {
+  margin-top: 0.1rem;
+  gap: 0.5rem;
+}
+
+.invite-compact-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr auto;
+  gap: 0.45rem;
+  align-items: end;
+}
+
+.invite-compact-row input {
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.invite-extra-toggle {
+  margin: -0.1rem 0 0.1rem;
+}
+
+.invite-extra-grid label {
+  gap: 0.2rem;
+  font-size: 0.82rem;
+}
+
+.invite-link-row {
+  margin-top: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.invite-open-list-wrap {
+  margin-top: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.invite-open-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.2rem 0.45rem;
+}
+
+.invite-open-list li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(140px, 1fr) auto auto;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.invite-open-list li:last-child {
+  border-bottom: none;
+}
+
 .companies-compact .sheet-compact th,
 .companies-compact .sheet-compact td {
   padding: 0.35rem 0.5rem;
@@ -1947,6 +2013,16 @@ textarea:focus {
 
   .panel-head {
     flex-direction: column;
+  }
+
+  .invite-compact-row {
+    grid-template-columns: 1fr;
+  }
+
+  .invite-open-list li {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+    align-items: start;
   }
 
   .applicants-toolbar {

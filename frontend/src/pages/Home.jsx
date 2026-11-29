@@ -30,7 +30,8 @@ export default function Home() {
         </div>
         {!user && (
           <p className="muted hero-secondary-link">
-            Hiring as a company? <Link to="/register/company">Register here</Link>
+            Hiring as a company? Ask placement for an invite, then{" "}
+            <Link to="/login">log in</Link>.
           </p>
         )}
       </div>

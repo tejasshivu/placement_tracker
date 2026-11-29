@@ -72,6 +72,91 @@ def is_public_email_domain(domain: str) -> bool:
     return (domain or "").strip().lower() in PUBLIC_EMAIL_DOMAINS
 
 
+def prepare_company_identity(email: str, company_name: str) -> dict:
+    """
+    Normalize company email/name for registration or invite.
+    Raises ValueError with a user-facing message.
+    """
+    email_clean = (email or "").lower().strip()
+    name_clean = (company_name or "").strip()
+    if not email_clean:
+        raise ValueError("email is required")
+    if not name_clean:
+        raise ValueError("company_name is required")
+    domain = extract_email_domain(email_clean)
+    name_key = normalize_company_name(name_clean)
+    if not name_key:
+        raise ValueError("Enter a valid company name")
+    return {
+        "email": email_clean,
+        "company_name": name_clean,
+        "email_domain": domain,
+        "name_normalized": name_key,
+    }
+
+
+def company_join_block_reason(email: str, email_domain: str, name_key: str):
+    """
+    If this identity cannot join (existing account, uniqueness, or reject block),
+    return an error message. Otherwise None.
+    """
+    from datetime import datetime, timezone
+
+    from models import CompanyProfile, CompanyRegistrationBlock, User
+
+    if User.query.filter_by(email=email).first():
+        return "Email already registered"
+
+    now = datetime.now(timezone.utc)
+
+    def active_block(block_type, value):
+        if not value:
+            return None
+        blocks = (
+            CompanyRegistrationBlock.query.filter_by(block_type=block_type, value=value)
+            .order_by(CompanyRegistrationBlock.id.desc())
+            .all()
+        )
+        for block in blocks:
+            if block.blocked_until is None:
+                return block
+            end = block.blocked_until
+            if end.tzinfo is None:
+                end = end.replace(tzinfo=timezone.utc)
+            if end > now:
+                return block
+        return None
+
+    blocked = (
+        active_block("email", email)
+        or active_block("name", name_key)
+        or (
+            None
+            if is_public_email_domain(email_domain)
+            else active_block("domain", email_domain)
+        )
+    )
+    if blocked:
+        until = blocked.blocked_until
+        if until:
+            return (
+                "This company cannot register again until "
+                f"{until.date().isoformat()}."
+            )
+        return "This company is blocked from registering"
+
+    if CompanyProfile.query.filter_by(name_normalized=name_key).first():
+        return "A company with this name is already registered"
+
+    if not is_public_email_domain(email_domain):
+        if CompanyProfile.query.filter_by(email_domain=email_domain).first():
+            return (
+                f"A company using @{email_domain} is already registered. "
+                "Ask placement to approve or recover that account."
+            )
+    return None
+
+
 def ensure_not_past_date(value, *, field_name="Date"):
     """Raise ValueError if value is a date strictly before today (UTC date)."""
     if value in (None, ""):

@@ -44,3 +44,10 @@ class Config:
         os.getenv("ALLOW_DIRECT_PASSWORD_RESET", "1").strip().lower()
         in {"1", "true", "yes", "on"}
     )
+
+    # Phase 2: companies join via placement invite. Set 1 to allow open /register/company again.
+    ALLOW_OPEN_COMPANY_REGISTER = (
+        os.getenv("ALLOW_OPEN_COMPANY_REGISTER", "0").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    COMPANY_INVITE_HOURS = int(os.getenv("COMPANY_INVITE_HOURS", "48") or "48")

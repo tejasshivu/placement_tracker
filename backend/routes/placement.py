@@ -9,17 +9,27 @@ from datetime import date
 
 from datetime import datetime, timedelta, timezone
 
+import secrets
+
 from models import (
     Announcement,
     Application,
     BlockedDate,
+    CompanyInvite,
     CompanyProfile,
     CompanyRegistrationBlock,
     Drive,
     StudentProfile,
     User,
 )
-from utils import is_public_email_domain, normalize_company_name, role_required
+from utils import (
+    company_join_block_reason,
+    is_public_email_domain,
+    normalize_company_name,
+    parse_phone,
+    prepare_company_identity,
+    role_required,
+)
 
 placement_bp = Blueprint("placement", __name__, url_prefix="/api/placement")
 
@@ -92,6 +102,99 @@ def approve_company(company_id):
     company.user.is_approved = True
     db.session.commit()
     return jsonify({"message": "Company approved", "company": _company_row(company)})
+
+
+@placement_bp.get("/companies/invites")
+@jwt_required()
+@role_required("placement")
+def list_company_invites():
+    invites = (
+        CompanyInvite.query.order_by(CompanyInvite.created_at.desc()).limit(50).all()
+    )
+    return jsonify([i.to_dict(include_token=i.is_open()) for i in invites])
+
+
+@placement_bp.post("/companies/invite")
+@jwt_required()
+@role_required("placement")
+def invite_company():
+    """
+    Create an invite link for a company. They set a password, then stay pending
+    until placement approves.
+    """
+    from flask import current_app
+    from flask_jwt_extended import get_jwt_identity
+
+    data = request.get_json() or {}
+    try:
+        identity = prepare_company_identity(
+            data.get("email"), data.get("company_name")
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    conflict = company_join_block_reason(
+        identity["email"], identity["email_domain"], identity["name_normalized"]
+    )
+    if conflict:
+        status = (
+            403
+            if "cannot register" in conflict.lower() or "blocked" in conflict.lower()
+            else 409
+        )
+        return jsonify({"error": conflict}), status
+
+    # One open invite per email
+    open_existing = (
+        CompanyInvite.query.filter_by(email=identity["email"], used_at=None)
+        .order_by(CompanyInvite.id.desc())
+        .all()
+    )
+    for old in open_existing:
+        if old.is_open():
+            return jsonify(
+                {
+                    "error": "An open invite already exists for this email",
+                    "invite": old.to_dict(include_token=True),
+                }
+            ), 409
+
+    try:
+        hr_phone = parse_phone(
+            data.get("hr_contact") or data.get("hr_phone"),
+            field_name="HR mobile",
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    hours = int(current_app.config.get("COMPANY_INVITE_HOURS") or 48)
+    if hours < 1:
+        hours = 48
+
+    token = secrets.token_urlsafe(32)
+    invite = CompanyInvite(
+        email=identity["email"],
+        company_name=identity["company_name"],
+        name_normalized=identity["name_normalized"],
+        email_domain=identity["email_domain"],
+        website=(data.get("website") or "").strip() or None,
+        hr_name=(data.get("hr_name") or "").strip() or None,
+        hr_contact=hr_phone,
+        description=(data.get("description") or "").strip() or None,
+        token=token,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=hours),
+        created_by=int(get_jwt_identity()),
+    )
+    db.session.add(invite)
+    db.session.commit()
+
+    payload = invite.to_dict(include_token=True)
+    return jsonify(
+        {
+            "message": f"Invite created. Share the link with the company (valid {hours}h).",
+            "invite": payload,
+        }
+    ), 201
 
 
 @placement_bp.post("/companies/<int:company_id>/reject")

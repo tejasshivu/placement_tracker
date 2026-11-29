@@ -93,7 +93,8 @@ export default function Login() {
             New student? <Link to="/register/student">Create account</Link>
           </p>
           <p className="muted">
-            Hiring company? <Link to="/register/company">Request access</Link>
+            Hiring company? Ask placement for an invite, then{" "}
+            <Link to="/login">sign in</Link> after you set a password.
           </p>
         </div>
       </section>
