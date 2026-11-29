@@ -144,6 +144,23 @@ export default function PlacementDashboard() {
     }
   };
 
+  const deleteCompany = async (companyId, companyName) => {
+    const ok = window.confirm(
+      `Delete ${companyName || "this company"}?\n\nThis removes the company login from the portal. If the company has drives, deletion is blocked.`
+    );
+    if (!ok) return;
+    try {
+      const { data } = await api.delete(`/placement/companies/${companyId}`);
+      setMessage(data.message || "Company deleted");
+      if (selectedCompany?.id === companyId) {
+        closeCompany();
+      }
+      await load();
+    } catch (err) {
+      setMessage(err.response?.data?.error || "Could not delete company");
+    }
+  };
+
   const sendCompanyInvite = async (e) => {
     e.preventDefault();
     setInviteBusy(true);
@@ -1320,6 +1337,13 @@ export default function PlacementDashboard() {
                           >
                             Reject
                           </button>
+                          <button
+                            className="btn danger-btn btn-xs"
+                            type="button"
+                            onClick={() => deleteCompany(c.id, c.company_name)}
+                          >
+                            Delete
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1348,6 +1372,7 @@ export default function PlacementDashboard() {
                       <th>Email</th>
                       <th>HR</th>
                       <th>Drives</th>
+                      <th></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1370,11 +1395,20 @@ export default function PlacementDashboard() {
                             : "—"}
                         </td>
                         <td>{c.drives_count ?? 0}</td>
+                        <td className="actions-cell" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            className="btn danger-btn btn-xs"
+                            type="button"
+                            onClick={() => deleteCompany(c.id, c.company_name)}
+                          >
+                            Delete
+                          </button>
+                        </td>
                       </tr>
                     ))}
                     {!filteredApproved.length && (
                       <tr>
-                        <td colSpan={4} className="muted">
+                        <td colSpan={5} className="muted">
                           {approvedCompanies.length ? "No matches." : "None approved yet."}
                         </td>
                       </tr>
@@ -1640,6 +1674,28 @@ export default function PlacementDashboard() {
                       }
                     >
                       Reject
+                    </button>
+                    <button
+                      className="btn danger-btn"
+                      type="button"
+                      onClick={() =>
+                        deleteCompany(selectedCompany.id, selectedCompany.company_name)
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+                {selectedCompany.is_approved && (
+                  <div className="cta-row" style={{ marginTop: "0.75rem" }}>
+                    <button
+                      className="btn danger-btn"
+                      type="button"
+                      onClick={() =>
+                        deleteCompany(selectedCompany.id, selectedCompany.company_name)
+                      }
+                    >
+                      Delete company
                     </button>
                   </div>
                 )}

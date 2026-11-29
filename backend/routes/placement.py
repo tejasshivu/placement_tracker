@@ -282,6 +282,40 @@ def reject_company(company_id):
     )
 
 
+@placement_bp.delete("/companies/<int:company_id>")
+@jwt_required()
+@role_required("placement")
+def delete_company(company_id):
+    """
+    Delete a company account from placement portal.
+    Safety: company must have no drives. Delete invite records for same email too.
+    """
+    company = CompanyProfile.query.get_or_404(company_id)
+    user = company.user
+    if not user or user.role != "company":
+        return jsonify({"error": "Not a company account"}), 400
+
+    drives_count = Drive.query.filter_by(company_id=company.id).count()
+    if drives_count:
+        return jsonify(
+            {
+                "error": (
+                    "Cannot delete company with existing drives. "
+                    "Delete/cancel drives first."
+                )
+            }
+        ), 400
+
+    email = (user.email or "").lower().strip()
+    if email:
+        CompanyInvite.query.filter_by(email=email).delete(synchronize_session=False)
+
+    company_name = company.company_name
+    db.session.delete(user)
+    db.session.commit()
+    return jsonify({"message": f"Deleted company: {company_name}"})
+
+
 def _student_payload(student: StudentProfile):
     app_count = Application.query.filter_by(student_id=student.id).count()
     selected_count = Application.query.filter_by(
