@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
-import { downloadPdf, downloadResume } from "../downloadResume";
+import { downloadPdf, downloadResume, fetchPdfBlobUrl } from "../downloadResume";
 import DashboardTabs from "../components/DashboardTabs";
 import EmptyState from "../components/EmptyState";
 import LoadingSkeleton from "../components/LoadingSkeleton";
@@ -28,6 +28,7 @@ export default function StudentDashboard() {
     resume_original_name: "",
   });
   const [resumeFile, setResumeFile] = useState(null);
+  const [resumePreviewUrl, setResumePreviewUrl] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -63,6 +64,27 @@ export default function StudentDashboard() {
       .catch(() => setError("Could not load data"))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (resumePreviewUrl) window.URL.revokeObjectURL(resumePreviewUrl);
+    };
+  }, [resumePreviewUrl]);
+
+  const closeResumePreview = () => {
+    setResumePreviewUrl(null);
+  };
+
+  const openResumePreview = async () => {
+    setMessage("");
+    setError("");
+    try {
+      const url = await fetchPdfBlobUrl("/students/me/resume?inline=1");
+      setResumePreviewUrl(url);
+    } catch {
+      setError("Could not open resume preview");
+    }
+  };
 
   const updateField = (key) => (e) => {
     if (key === "cgpa") {
@@ -131,6 +153,7 @@ export default function StudentDashboard() {
         resume_original_name: data.profile.resume_original_name,
       });
       setResumeFile(null);
+      closeResumePreview();
       setMessage(data.message || "Resume uploaded");
       const me = await api.get("/auth/me");
       setUser(me.data);
@@ -506,24 +529,65 @@ export default function StudentDashboard() {
                   Upload resume
                 </button>
                 {profile.has_resume && (
-                  <button
-                    className="btn ghost"
-                    type="button"
-                    onClick={() =>
-                      downloadResume(
-                        "/students/me/resume",
-                        profile.resume_original_name || "resume.pdf"
-                      ).catch(() => setError("Could not download resume"))
-                    }
-                  >
-                    Download my resume
-                  </button>
+                  <>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={openResumePreview}
+                    >
+                      Preview my resume
+                    </button>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={() =>
+                        downloadResume(
+                          "/students/me/resume",
+                          profile.resume_original_name || "resume.pdf"
+                        ).catch(() => setError("Could not download resume"))
+                      }
+                    >
+                      Download my resume
+                    </button>
+                  </>
                 )}
               </div>
             </form>
           </>
         )}
       </section>
+      )}
+
+      {resumePreviewUrl && (
+        <div className="resume-preview-overlay" role="dialog" aria-modal="true" aria-label="Resume preview">
+          <div className="resume-preview-panel">
+            <div className="resume-preview-head">
+              <strong>{profile.resume_original_name || "My resume"}</strong>
+              <div className="cta-row">
+                <button
+                  className="btn ghost btn-xs"
+                  type="button"
+                  onClick={() =>
+                    downloadResume(
+                      "/students/me/resume",
+                      profile.resume_original_name || "resume.pdf"
+                    ).catch(() => setError("Could not download resume"))
+                  }
+                >
+                  Download
+                </button>
+                <button className="btn ghost btn-xs" type="button" onClick={closeResumePreview}>
+                  Close
+                </button>
+              </div>
+            </div>
+            <iframe
+              title="Resume preview"
+              src={resumePreviewUrl}
+              className="resume-preview-frame"
+            />
+          </div>
+        </div>
       )}
     </div>
   );
