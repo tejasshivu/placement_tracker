@@ -1669,6 +1669,20 @@ textarea:focus {
   line-height: 1.25;
 }
 
+.sheet-conflict-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sheet-conflict-block .conflict-list {
+  margin-top: 0.25rem;
+}
+
 .sheet-actions {
   display: flex;
   flex-direction: column;

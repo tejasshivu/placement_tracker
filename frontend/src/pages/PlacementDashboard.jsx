@@ -10,7 +10,11 @@ import { COURSES, SEMESTERS } from "../constants/courses";
 import { DRIVE_ROUNDS, roundLabel } from "../constants/rounds";
 import { cgpaKeyDown, parseCgpa, sanitizeCgpaInput } from "../utils/cgpa";
 import { isPastDate, isSunday, pastDateError, todayISO } from "../utils/dates";
-import { formatAlternateList } from "../components/AlternateDatesField";
+import {
+  formatAlternateList,
+  formatAlternateSlot,
+  parseAlternateSlots,
+} from "../components/AlternateDatesField";
 import { buildDriveMarks, driveColor } from "../utils/driveColor";
 import { formatDriveWhen, formatNiceTime } from "../utils/driveWhen";
 import { parsePhone, phoneKeyDown, sanitizePhoneInput } from "../utils/phone";
@@ -69,6 +73,7 @@ export default function PlacementDashboard() {
   const [scheduleNotes, setScheduleNotes] = useState({});
   const [scheduleDates, setScheduleDates] = useState({});
   const [scheduleTimes, setScheduleTimes] = useState({});
+  const [openConflictId, setOpenConflictId] = useState(null);
   const [calendarDay, setCalendarDay] = useState(null);
   const [loading, setLoading] = useState(true);
   const [driveQuery, setDriveQuery] = useState("");
@@ -360,10 +365,21 @@ export default function PlacementDashboard() {
 
   const minDate = todayISO();
 
-  const scheduleAction = async (driveId, action, { collegeConfirmed = false } = {}) => {
+  const scheduleAction = async (
+    driveId,
+    action,
+    { collegeConfirmed = false, driveDate, driveTime } = {}
+  ) => {
     try {
       const drive = drives.find((d) => d.id === driveId);
-      const nextDate = scheduleDates[driveId] || drive?.drive_date || undefined;
+      const nextDate =
+        driveDate || scheduleDates[driveId] || drive?.drive_date || undefined;
+      const nextTime =
+        driveTime !== undefined
+          ? driveTime || null
+          : scheduleTimes[driveId] !== undefined
+            ? scheduleTimes[driveId] || null
+            : drive?.drive_time || undefined;
       if (action === "approve" && isPastDate(nextDate)) {
         setMessage(pastDateError("Drive date"));
         return;
@@ -380,7 +396,11 @@ export default function PlacementDashboard() {
           setMessage("Sunday drive not approved — confirm with college first.");
           return;
         }
-        return scheduleAction(driveId, action, { collegeConfirmed: true });
+        return scheduleAction(driveId, action, {
+          collegeConfirmed: true,
+          driveDate,
+          driveTime,
+        });
       }
       const { data } = await api.post(`/drives/${driveId}/schedule`, {
         action,
@@ -390,10 +410,7 @@ export default function PlacementDashboard() {
             ? scheduleNotes[driveId]
             : drive?.placement_note || "",
         drive_date: nextDate,
-        drive_time:
-          scheduleTimes[driveId] !== undefined
-            ? scheduleTimes[driveId] || null
-            : drive?.drive_time || undefined,
+        drive_time: nextTime,
       });
       setMessage(
         action === "approve"
@@ -539,6 +556,102 @@ export default function PlacementDashboard() {
     );
   }, [blockedDates, calendarDay]);
 
+  const alternateSlotsFor = (drive) =>
+    parseAlternateSlots(drive.alternate_dates).filter((slot) => slot.date);
+
+  const renderConflictDetails = (drive) => {
+    const conflicts = drive.conflicts || [];
+    if (!conflicts.length) return null;
+    const hasHigh = conflicts.some((c) => c.severity === "high");
+    const open = openConflictId === drive.id;
+    return (
+      <div className="sheet-conflict-block">
+        <button
+          type="button"
+          className={hasHigh ? "error sheet-conflict sheet-conflict-btn" : "muted sheet-conflict sheet-conflict-btn"}
+          aria-expanded={open}
+          onClick={() => setOpenConflictId(open ? null : drive.id)}
+        >
+          {conflicts.length} conflict{conflicts.length === 1 ? "" : "s"}
+        </button>
+        {open && (
+          <ul className="conflict-list">
+            {conflicts.map((conflict, index) => (
+              <li
+                key={`${drive.id}-conflict-${index}`}
+                className={conflict.severity === "high" ? "error" : "warn-note"}
+              >
+                {conflict.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  };
+
+  const renderScheduleActions = (drive) => {
+    const alts = alternateSlotsFor(drive);
+    return (
+      <div className="sheet-actions sheet-actions-row">
+        {alts.length ? (
+          <>
+            <button
+              className="btn primary"
+              type="button"
+              onClick={() =>
+                scheduleAction(drive.id, "approve", {
+                  driveDate: drive.drive_date,
+                  driveTime: drive.drive_time || null,
+                })
+              }
+            >
+              Approve original
+            </button>
+            {alts.map((slot, index) => (
+              <button
+                key={`${drive.id}-alt-${slot.date}-${slot.time || index}`}
+                className="btn primary"
+                type="button"
+                onClick={() =>
+                  scheduleAction(drive.id, "approve", {
+                    driveDate: slot.date,
+                    driveTime: slot.time || drive.drive_time || null,
+                  })
+                }
+              >
+                Approve alternate
+                {alts.length > 1 ? ` ${formatAlternateSlot(`${slot.date}${slot.time ? `T${slot.time}` : ""}`)}` : ""}
+              </button>
+            ))}
+          </>
+        ) : (
+          <button
+            className="btn primary"
+            type="button"
+            onClick={() => scheduleAction(drive.id, "approve")}
+          >
+            Approve
+          </button>
+        )}
+        <button
+          className="btn ghost"
+          type="button"
+          onClick={() => scheduleAction(drive.id, "request_reschedule")}
+        >
+          Reschedule
+        </button>
+        <button
+          className="btn ghost"
+          type="button"
+          onClick={() => scheduleAction(drive.id, "cancel")}
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  };
+
   const tabs = [
     { id: "reports", label: "Reports" },
     { id: "scheduling", label: "Scheduling", count: pendingSchedule.length },
@@ -605,8 +718,6 @@ export default function PlacementDashboard() {
                 </thead>
                 <tbody>
                   {filteredDrives.map((drive) => {
-                    const conflictCount = drive.conflicts?.length || 0;
-                    const hasHigh = (drive.conflicts || []).some((c) => c.severity === "high");
                     return (
                       <tr key={drive.id}>
                         <td className="sheet-sticky-col">
@@ -630,14 +741,7 @@ export default function PlacementDashboard() {
                         <td>{drive.eligible_branches || "All"}</td>
                         <td>
                           <StatusPill status={drive.status} />
-                          {conflictCount > 0 && (
-                            <div
-                              className={hasHigh ? "error sheet-conflict" : "muted sheet-conflict"}
-                              title={(drive.conflicts || []).map((c) => c.message).join("\n")}
-                            >
-                              {conflictCount} conflict{conflictCount === 1 ? "" : "s"}
-                            </div>
-                          )}
+                          {renderConflictDetails(drive)}
                         </td>
                         <td>
                           <select
@@ -697,31 +801,7 @@ export default function PlacementDashboard() {
                             placeholder="Note…"
                           />
                         </td>
-                        <td>
-                          <div className="sheet-actions sheet-actions-row">
-                            <button
-                              className="btn primary"
-                              type="button"
-                              onClick={() => scheduleAction(drive.id, "approve")}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              className="btn ghost"
-                              type="button"
-                              onClick={() => scheduleAction(drive.id, "request_reschedule")}
-                            >
-                              Reschedule
-                            </button>
-                            <button
-                              className="btn ghost"
-                              type="button"
-                              onClick={() => scheduleAction(drive.id, "cancel")}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </td>
+                        <td>{renderScheduleActions(drive)}</td>
                       </tr>
                     );
                   })}
@@ -746,6 +826,12 @@ export default function PlacementDashboard() {
                     </div>
                     <StatusPill status={drive.status} />
                   </div>
+                  {drive.alternate_dates && (
+                    <p className="muted" style={{ margin: "0.4rem 0 0" }}>
+                      Alt: {formatAlternateList(drive.alternate_dates)}
+                    </p>
+                  )}
+                  {renderConflictDetails(drive)}
                   <label className="full" style={{ marginTop: "0.5rem" }}>
                     Round
                     <select
@@ -797,29 +883,7 @@ export default function PlacementDashboard() {
                       placeholder="Note…"
                     />
                   </label>
-                  <div className="sheet-actions-row" style={{ marginTop: "0.55rem" }}>
-                    <button
-                      className="btn primary"
-                      type="button"
-                      onClick={() => scheduleAction(drive.id, "approve")}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => scheduleAction(drive.id, "request_reschedule")}
-                    >
-                      Reschedule
-                    </button>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => scheduleAction(drive.id, "cancel")}
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  <div style={{ marginTop: "0.55rem" }}>{renderScheduleActions(drive)}</div>
                 </article>
               ))}
               {!filteredDrives.length && (
