@@ -30,7 +30,6 @@ export default function MonthCalendar({
   driveMarks = null,
   selectedDate = null,
   onSelectDate,
-  legend = "Marked days have one or more drives",
   showKindLegend = false,
 }) {
   const today = new Date();
@@ -205,18 +204,12 @@ export default function MonthCalendar({
               <span className="day-dot inline-dot drive-color-dot" style={{ background: "#1d6a9a" }} />
               <span className="day-dot inline-dot drive-color-dot" style={{ background: "#c45c26" }} />{" "}
               Each drive has its own color
-            </>
-          ) : (
-            <>
-              <span className="day-dot inline-dot" /> {legend}
-            </>
-          )}
-          {Object.keys(blockedDates).length > 0 && (
-            <>
               {" · "}
-              <span className="day-dot inline-dot blocked-dot" /> Exam / blocked
             </>
-          )}
+          ) : null}
+          <span className="day-dot inline-dot sunday-dot" /> Sunday
+          {" · "}
+          <span className="day-dot inline-dot blocked-dot" /> Exam / blocked
         </p>
       )}
     </div>

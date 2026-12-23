@@ -510,12 +510,34 @@ export default function PlacementDashboard() {
     [drives]
   );
 
+  const blockedDateMap = useMemo(() => {
+    const map = {};
+    const pad = (n) => String(n).padStart(2, "0");
+    blockedDates.forEach((block) => {
+      if (!block.start_date || !block.end_date) return;
+      const start = new Date(`${block.start_date}T00:00:00`);
+      const end = new Date(`${block.end_date}T00:00:00`);
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        map[iso] = true;
+      }
+    });
+    return map;
+  }, [blockedDates]);
+
   const drivesOnCalendarDay = useMemo(() => {
     if (!calendarDay) return [];
     return drives
       .filter((d) => d.drive_date === calendarDay && d.status !== "cancelled")
       .sort((a, b) => String(a.drive_time || "").localeCompare(String(b.drive_time || "")));
   }, [drives, calendarDay]);
+
+  const blocksOnCalendarDay = useMemo(() => {
+    if (!calendarDay) return [];
+    return blockedDates.filter(
+      (b) => b.start_date <= calendarDay && b.end_date >= calendarDay
+    );
+  }, [blockedDates, calendarDay]);
 
   const tabs = [
     { id: "reports", label: "Reports" },
@@ -826,6 +848,7 @@ export default function PlacementDashboard() {
               <MonthCalendar
                 markedDates={markedDriveDates}
                 driveMarks={calendarDriveMarks}
+                blockedDates={blockedDateMap}
                 selectedDate={calendarDay}
                 onSelectDate={setCalendarDay}
               />
@@ -833,6 +856,15 @@ export default function PlacementDashboard() {
                 <h4>{calendarDay ? `Drives on ${calendarDay}` : "Select a day"}</h4>
                 {calendarDay && (
                   <div className="card-list">
+                    {blocksOnCalendarDay.map((block) => (
+                      <article key={`b-${block.id}`} className="soft-card">
+                        <strong>{block.title}</strong>
+                        <p className="muted">
+                          Exam / blocked
+                          {block.reason ? ` · ${block.reason}` : ""}
+                        </p>
+                      </article>
+                    ))}
                     {drivesOnCalendarDay.map((drive) => (
                       <article
                         key={drive.id}
@@ -854,7 +886,7 @@ export default function PlacementDashboard() {
                         <p className="muted">Branches: {drive.eligible_branches || "All"}</p>
                       </article>
                     ))}
-                    {!drivesOnCalendarDay.length && (
+                    {!drivesOnCalendarDay.length && !blocksOnCalendarDay.length && (
                       <p className="muted empty-note">No drives on this date.</p>
                     )}
                   </div>
@@ -1225,6 +1257,7 @@ export default function PlacementDashboard() {
                   {lastInviteLink && (
                     <div className="invite-link-row">
                       <span className="muted">Latest link</span>
+                      <span className="invite-link-text">{lastInviteLink}</span>
                       <a
                         href={lastInviteLink}
                         target="_blank"
